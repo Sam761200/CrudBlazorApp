@@ -1,0 +1,164 @@
+@using UsersBlazorApp.Models
+
+@if (Users.Any())
+{
+    <div class="card shadow-hover">
+        <div class="card-header bg-white border-0">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="text-gradient mb-1">
+                        <i class="bi bi-people-fill me-2"></i>
+                        Utilisateurs (@Users.Count())
+                    </h5>
+                    <small class="text-muted">Liste de tous les utilisateurs enregistrés</small>
+                </div>
+                <div class="text-end">
+                    <span class="badge bg-primary fs-6 px-3 py-2">
+                        <i class="bi bi-person-check me-1"></i>
+                        Actifs
+                    </span>
+                </div>
+            </div>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th class="border-0 fw-bold">
+                                <i class="bi bi-hash me-2"></i>ID
+                            </th>
+                            <th class="border-0 fw-bold">
+                                <i class="bi bi-person me-2"></i>Nom
+                            </th>
+                            <th class="border-0 fw-bold">
+                                <i class="bi bi-envelope me-2"></i>Email
+                            </th>
+                            <th class="border-0 fw-bold">
+                                <i class="bi bi-calendar-event me-2"></i>Date de création
+                            </th>
+                            <th class="border-0 fw-bold text-center">
+                                <i class="bi bi-gear me-2"></i>Actions
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var (user, index) in Users.OrderBy(u => u.Id).Select((u, i) => (u, i)))
+                        {
+                            <tr style="animation-delay: @(index * 0.1)s" class="fade-in">
+                                <td class="fw-semibold text-primary">#@user.Id</td>
+                                <td>
+                                    <div class="d-flex align-items-center">
+                                        <div class="avatar-circle me-3 bg-primary text-white d-flex align-items-center justify-content-center">
+                                            @user.Name.Substring(0, 1).ToUpper()
+                                        </div>
+                                        <div>
+                                            <div class="fw-semibold">@user.Name</div>
+                                            <small class="text-muted">Utilisateur</small>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <a href="mailto:@user.Email" class="text-decoration-none">
+                                        <i class="bi bi-envelope-at me-2 text-primary"></i>
+                                        @user.Email
+                                    </a>
+                                </td>
+                                <td>
+                                    <div class="d-flex align-items-center">
+                                        <i class="bi bi-calendar-check me-2 text-success"></i>
+                                        <div>
+                                            <div class="fw-semibold">@user.CreatedAt.ToString("dd/MM/yyyy")</div>
+                                            <small class="text-muted">@user.CreatedAt.ToString("HH:mm")</small>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="text-center">
+                                    <div class="btn-group" role="group">
+                                        <button class="btn btn-sm btn-outline-primary shadow-sm"
+                                                @onclick="() => EditUser(user)"
+                                                title="Modifier l'utilisateur"
+                                                data-bs-toggle="tooltip">
+                                            <i class="bi bi-pencil-square"></i>
+                                            <span class="d-none d-md-inline ms-1">Modifier</span>
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger shadow-sm"
+                                                @onclick="() => DeleteUser(user)"
+                                                title="Supprimer l'utilisateur"
+                                                data-bs-toggle="tooltip">
+                                            <i class="bi bi-trash3"></i>
+                                            <span class="d-none d-md-inline ms-1">Supprimer</span>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="card shadow-hover text-center py-5">
+        <div class="card-body">
+            <div class="display-1 text-muted mb-4">
+                <i class="bi bi-people"></i>
+            </div>
+            <h4 class="text-gradient mb-3">Aucun utilisateur trouvé</h4>
+            <p class="text-muted mb-4">
+                @if (string.IsNullOrWhiteSpace(searchTerm))
+                {
+                    <text>Il n'y a encore aucun utilisateur dans la base de données.<br>Commencez par ajouter votre premier utilisateur !</text>
+                }
+                else
+                {
+                    <text>Aucun utilisateur ne correspond à votre recherche "<strong>@searchTerm</strong>".<br>Essayez avec d'autres termes.</text>
+                }
+            </p>
+            @if (!string.IsNullOrWhiteSpace(searchTerm))
+            {
+                <button class="btn btn-outline-primary" @onclick="() => searchTerm = string.Empty">
+                    <i class="bi bi-x-circle me-2"></i>Effacer la recherche
+                </button>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public IEnumerable<UserDto> Users { get; set; } = new List<UserDto>();
+    [Parameter] public string? searchTerm { get; set; }
+    [Parameter] public EventCallback<UserDto> OnEdit { get; set; }
+    [Parameter] public EventCallback<UserDto> OnDelete { get; set; }
+    [Parameter] public EventCallback<string> OnClearSearch { get; set; }
+
+    private async Task EditUser(UserDto user)
+    {
+        Console.WriteLine($"Edit button clicked for user {user.Id}: {user.Name}");
+        try
+        {
+            await OnEdit.InvokeAsync(user);
+            Console.WriteLine($"Edit event invoked successfully for user {user.Id}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error invoking edit event for user {user.Id}: {ex.Message}");
+        }
+    }
+
+    private async Task DeleteUser(UserDto user)
+    {
+        Console.WriteLine($"Delete button clicked for user {user.Id}: {user.Name}");
+        try
+        {
+            await OnDelete.InvokeAsync(user);
+            Console.WriteLine($"Delete event invoked successfully for user {user.Id}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error invoking delete event for user {user.Id}: {ex.Message}");
+        }
+    }
+}

@@ -1,0 +1,313 @@
+﻿@page "/"
+@inject HttpClient HttpClient
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Gestion des Utilisateurs</PageTitle>
+
+<div class="container-fluid page">
+    <!-- En-tête avec statistiques -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <h1 class="text-gradient mb-2">Gestion des Utilisateurs</h1>
+                    <p class="text-muted mb-0">Gérez efficacement vos utilisateurs avec une interface moderne</p>
+                </div>
+                <button class="btn btn-primary btn-lg bounce-in" @onclick="ShowCreateForm">
+                    <i class="bi bi-plus-circle-fill me-2"></i>
+                    <span class="d-none d-sm-inline">Ajouter un utilisateur</span>
+                    <span class="d-sm-none">Ajouter</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cartes de statistiques -->
+    <div class="row mb-4">
+        <div class="col-md-4 mb-3">
+            <div class="card shadow-hover">
+                <div class="card-body text-center">
+                    <div class="display-4 text-primary mb-2">
+                        <i class="bi bi-people-fill"></i>
+                    </div>
+                    <h3 class="text-gradient">@filteredUsers.Count()</h3>
+                    <p class="text-muted mb-0">Utilisateurs actifs</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 mb-3">
+            <div class="card shadow-hover">
+                <div class="card-body text-center">
+                    <div class="display-4 text-success mb-2">
+                        <i class="bi bi-person-plus-fill"></i>
+                    </div>
+                    <h3 class="text-gradient">@users.Count(u => (DateTime.Now - u.CreatedAt).TotalDays <= 7)</h3>
+                    <p class="text-muted mb-0">Nouveaux cette semaine</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 mb-3">
+            <div class="card shadow-hover">
+                <div class="card-body text-center">
+                    <div class="display-4 text-info mb-2">
+                        <i class="bi bi-graph-up"></i>
+                    </div>
+                    <h3 class="text-gradient">@users.Count</h3>
+                    <p class="text-muted mb-0">Total utilisateurs</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Barre de recherche -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="search-container">
+                <i class="bi bi-search search-icon"></i>
+                <input type="text"
+                       class="form-control search-input"
+                       placeholder="Rechercher un utilisateur par nom ou email..."
+                       @bind="searchTerm"
+                       @bind:event="oninput" />
+            </div>
+        </div>
+    </div>
+
+    <!-- Messages d'état -->
+    @if (isLoading)
+    {
+        <div class="loading-overlay">
+            <div class="text-center">
+                <div class="spinner-border spinner-border-lg text-primary mb-3" role="status">
+                    <span class="visually-hidden">Chargement...</span>
+                </div>
+                <h4 class="text-gradient">Chargement des utilisateurs...</h4>
+                <p class="text-muted">Veuillez patienter</p>
+            </div>
+        </div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="alert alert-danger alert-dismissible fade-in" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>
+            <strong>Erreur:</strong> @errorMessage
+            <button type="button" class="btn-close" @onclick="ClearError" aria-label="Fermer"></button>
+        </div>
+    }
+    else if (successMessage != null)
+    {
+        <div class="alert alert-success alert-dismissible fade-in" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i>
+            <strong>Succès:</strong> @successMessage
+            <button type="button" class="btn-close" @onclick="ClearSuccess" aria-label="Fermer"></button>
+        </div>
+    }
+
+    <!-- Contenu principal -->
+    @if (showForm)
+    {
+        <div class="slide-in-right">
+            <UserForm User="editingUser" OnCreate="CreateUserAsync" OnUpdate="UpdateUserAsync" OnCheckEmailExists="CheckEmailExistsAsync" OnSave="HandleSave" OnCancel="HideForm" />
+        </div>
+    }
+    else
+    {
+        <div class="fade-in">
+            <UsersList Users="filteredUsers" searchTerm="searchTerm" OnEdit="HandleEdit" OnDelete="HandleDelete" OnClearSearch="ClearSearch" />
+        </div>
+    }
+
+    <!-- Dialogue de confirmation de suppression -->
+    @if (showDeleteConfirmation && userToDelete != null)
+    {
+        <ConfirmDialog
+            Title="Confirmer la suppression"
+            Message=$"Êtes-vous sûr de vouloir supprimer l'utilisateur '{userToDelete.Name}' ?"
+            Details="Cette action est irréversible et supprimera définitivement l'utilisateur de la base de données."
+            IconClass="bi bi-trash3-fill text-danger"
+            ConfirmText="Supprimer"
+            CancelText="Annuler"
+            ConfirmButtonClass="btn-danger"
+            OnConfirm="ConfirmDelete"
+            OnCancel="CancelDelete" />
+    }
+</div>
+
+@code {
+    private List<UserDto> users = new();
+    private bool isLoading = false;
+    private string? errorMessage;
+    private string? successMessage;
+    private bool showForm = false;
+    private UserDto? editingUser;
+    private string searchTerm = "";
+    private bool showDeleteConfirmation = false;
+    private UserDto? userToDelete;
+    private const string ApiBaseUrl = "http://localhost:5011";
+
+    // Propriété calculée pour les utilisateurs filtrés
+    private IEnumerable<UserDto> filteredUsers =>
+        string.IsNullOrWhiteSpace(searchTerm)
+            ? users
+            : users.Where(u =>
+                u.Name.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
+                u.Email.Contains(searchTerm, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadUsers();
+    }
+
+    private async Task LoadUsers()
+    {
+        try
+        {
+            isLoading = true;
+            errorMessage = null;
+            var response = await HttpClient.GetAsync($"{ApiBaseUrl}/api/users");
+            response.EnsureSuccessStatusCode();
+
+            users = (await response.Content.ReadFromJsonAsync<List<UserDto>>()) ?? new List<UserDto>();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Erreur lors du chargement des utilisateurs: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowCreateForm()
+    {
+        editingUser = null;
+        showForm = true;
+    }
+
+    private void HandleEdit(UserDto user)
+    {
+        Console.WriteLine($"HandleEdit called for user: {user.Name} (ID: {user.Id})");
+        successMessage = $"Mode édition activé pour {user.Name}";
+        editingUser = user;
+        showForm = true;
+        StateHasChanged();
+        Console.WriteLine($"State updated: showForm={showForm}, editingUser={editingUser?.Name}");
+    }
+
+    private async Task HandleDelete(UserDto user)
+    {
+        Console.WriteLine($"HandleDelete called for user: {user.Name} (ID: {user.Id})");
+        successMessage = $"Demande de suppression pour {user.Name}";
+        userToDelete = user;
+        showDeleteConfirmation = true;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ConfirmDelete()
+    {
+        if (userToDelete == null) return;
+
+        Console.WriteLine($"ConfirmDelete called for user: {userToDelete.Name} (ID: {userToDelete.Id})");
+
+        try
+        {
+            var response = await HttpClient.DeleteAsync($"{ApiBaseUrl}/api/users/{userToDelete.Id}");
+            Console.WriteLine($"Delete response status: {response.StatusCode}");
+
+            if (response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                successMessage = $"Utilisateur '{userToDelete.Name}' supprimé avec succès.";
+                await LoadUsers();
+            }
+            else
+            {
+                errorMessage = "Erreur lors de la suppression de l'utilisateur.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Delete error: {ex.Message}");
+            errorMessage = $"Erreur lors de la suppression: {ex.Message}";
+        }
+        finally
+        {
+            showDeleteConfirmation = false;
+            userToDelete = null;
+            StateHasChanged();
+        }
+    }
+
+    private void CancelDelete()
+    {
+        showDeleteConfirmation = false;
+        userToDelete = null;
+    }
+
+    private async Task HandleSave()
+    {
+        Console.WriteLine("HandleSave called");
+        showForm = false;
+        editingUser = null;
+        await LoadUsers();
+    }
+
+    private async Task<UserDto> CreateUserAsync(CreateUserDto createUserDto)
+    {
+        Console.WriteLine($"CreateUserAsync called for: {createUserDto.Name}");
+        var response = await HttpClient.PostAsJsonAsync($"{ApiBaseUrl}/api/users", createUserDto);
+        Console.WriteLine($"Create response status: {response.StatusCode}");
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<UserDto>()
+               ?? throw new InvalidOperationException("Failed to deserialize created user");
+    }
+
+    private async Task<UserDto> UpdateUserAsync(int id, UpdateUserDto updateUserDto)
+    {
+        Console.WriteLine($"UpdateUserAsync called for ID: {id}, Name: {updateUserDto.Name}");
+        var response = await HttpClient.PutAsJsonAsync($"{ApiBaseUrl}/api/users/{id}", updateUserDto);
+        Console.WriteLine($"Update response status: {response.StatusCode}");
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<UserDto>()
+               ?? throw new InvalidOperationException("Failed to deserialize updated user");
+    }
+
+    private async Task<bool> CheckEmailExistsAsync(string email)
+    {
+        try
+        {
+            // Vérifier si un utilisateur avec cet email existe déjà
+            var allUsers = await HttpClient.GetFromJsonAsync<List<UserDto>>($"{ApiBaseUrl}/api/users") ?? new List<UserDto>();
+            var exists = allUsers.Any(u => u.Email.Equals(email, StringComparison.OrdinalIgnoreCase));
+            await Task.Delay(100); // Petit délai pour l'effet visuel
+            return exists;
+        }
+        catch
+        {
+            // En cas d'erreur, considérer que l'email n'existe pas pour permettre la soumission
+            return false;
+        }
+    }
+
+    private void HideForm()
+    {
+        showForm = false;
+        editingUser = null;
+    }
+
+    private void ClearError()
+    {
+        errorMessage = null;
+    }
+
+    private void ClearSuccess()
+    {
+        successMessage = null;
+    }
+
+    private void ClearSearch()
+    {
+        searchTerm = string.Empty;
+    }
+}

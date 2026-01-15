@@ -1,0 +1,56 @@
+@using Microsoft.AspNetCore.Components
+
+<div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);" @onclick="OnCancel">
+    <div class="modal-dialog modal-dialog-centered" @onclick:stopPropagation="true">
+        <div class="modal-content shadow-hover">
+            <div class="modal-header bg-gradient border-0">
+                <h5 class="modal-title text-white">
+                    <i class="bi bi-question-circle-fill me-2"></i>
+                    @Title
+                </h5>
+                <button type="button" class="btn-close btn-close-white" @onclick="OnCancel" aria-label="Fermer"></button>
+            </div>
+            <div class="modal-body">
+                <div class="text-center mb-4">
+                    <div class="icon-container mb-3">
+                        @if (IconClass != null)
+                        {
+                            <i class="@IconClass display-1 text-primary"></i>
+                        }
+                        else
+                        {
+                            <i class="bi bi-exclamation-triangle-fill display-1 text-warning"></i>
+                        }
+                    </div>
+                    <p class="mb-0 fs-5">@Message</p>
+                    @if (!string.IsNullOrEmpty(Details))
+                    {
+                        <small class="text-muted mt-2 d-block">@Details</small>
+                    }
+                </div>
+            </div>
+            <div class="modal-footer border-0">
+                <button type="button" class="btn btn-outline-secondary" @onclick="OnCancel">
+                    <i class="bi bi-x-circle me-2"></i>
+                    @CancelText
+                </button>
+                <button type="button" class="btn @ConfirmButtonClass" @onclick="OnConfirm">
+                    <i class="bi bi-check-circle me-2"></i>
+                    @ConfirmText
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Title { get; set; } = "Confirmation";
+    [Parameter] public string Message { get; set; } = "Êtes-vous sûr ?";
+    [Parameter] public string? Details { get; set; }
+    [Parameter] public string? IconClass { get; set; }
+    [Parameter] public string ConfirmText { get; set; } = "Confirmer";
+    [Parameter] public string CancelText { get; set; } = "Annuler";
+    [Parameter] public string ConfirmButtonClass { get; set; } = "btn-danger";
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+}
